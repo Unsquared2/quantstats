@@ -63,6 +63,11 @@ def _rows_per_day(periods_per_year: int) -> int:
     return max(1, round(periods_per_year / _CALENDAR_DAYS_PER_YEAR))
 
 
+def _exposure_window(periods_per_year: int) -> int:
+    """A week of rows. The exposure charts plot one point a week: shorter aliases."""
+    return 7 * _rows_per_day(periods_per_year)
+
+
 def _match_dates(
     returns: pd.DataFrame | pd.Series, benchmark: pd.Series
 ) -> tuple[pd.DataFrame | pd.Series, pd.Series]:
@@ -321,7 +326,7 @@ def html(
         tpl = tpl.replace("{{stacked_turnover_weekly}}", _embed_figure(figfile, figfmt))
 
     if weights is not None:
-        rows_per_day = _rows_per_day(periods_per_year)
+        exposure_window = _exposure_window(periods_per_year)
 
         figfile = _utils._file_stream()
         plot_rolling_exposure(
@@ -333,8 +338,8 @@ def html(
             ylabel=False,
             net_or_gross="net",
             reference_line=0.0,
-            period=rows_per_day,
-            period_label="1 Day",
+            period=exposure_window,
+            period_label="1 Week",
             dark=background_dark,
         )
         tpl = tpl.replace("{{rolling_net_exposure}}", _embed_figure(figfile, figfmt))
@@ -349,8 +354,8 @@ def html(
             ylabel=False,
             net_or_gross="gross",
             reference_line=0.0,
-            period=rows_per_day,
-            period_label="1 Day",
+            period=exposure_window,
+            period_label="1 Week",
             components=components,
             dark=background_dark,
         )

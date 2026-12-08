@@ -216,12 +216,28 @@ def plot_rolling_beta(
     )
 
 
-def _component_gross(weights: pd.DataFrame) -> pd.Series:
-    return weights.abs().sum(axis="columns")
-
-
 def _component_turnover(weights: pd.DataFrame) -> pd.Series:
     return weights.diff(1).abs().sum(axis="columns")
+
+
+# A dollar-neutral book's weights sum to ~1e-17, which autoscaling draws as swings.
+_EXPOSURE_RESIDUE = 1e-9
+
+
+def _exposure(
+    weights: pd.DataFrame, net_or_gross: Literal["net", "gross"]
+) -> pd.Series:
+    """Each row's net or gross exposure, with summation residue snapped to zero."""
+    frame = weights.abs() if net_or_gross == "gross" else weights
+    exposure = frame.sum(axis="columns")
+    return exposure.mask(exposure.abs() < _EXPOSURE_RESIDUE, 0.0)
+
+
+def rolling_exposure(
+    weights: pd.DataFrame, period: int, net_or_gross: Literal["net", "gross"]
+) -> pd.Series:
+    """The mean net or gross exposure over the trailing `period` rows."""
+    return _exposure(weights, net_or_gross).rolling(period).mean()
 
 
 def plot_rolling_exposure(
@@ -249,7 +265,7 @@ def plot_rolling_exposure(
         if components:
             title = f"{ylabel} ({period_label})"
             stacked = {
-                name: _component_gross(component).rolling(period).mean()
+                name: rolling_exposure(component, period, "gross")
                 for name, component in components.items()
             }
             return _core.plot_stacked(
@@ -262,15 +278,12 @@ def plot_rolling_exposure(
                 savefig=savefig,
                 dark=dark,
             )
-        weights = weights.abs()
     else:
         ylabel = "Rolling Net Exposure"
 
-    rolling_weights = weights.sum(axis="columns").rolling(period).mean()
-
     return _core.plot_rolling_stats(
-        rolling_weights,
-        hline=weights.sum(axis="columns").mean(),
+        rolling_exposure(weights, period, net_or_gross),
+        hline=_exposure(weights, net_or_gross).mean(),
         hlw=1.5,
         ylabel=ylabel,
         returns_label=ylabel,
